@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Collected data: thousands of SQLite files that change every few minutes; back them up separately
+/BAC/
+/JPM/
+/C/
+/WFC/
+*.db
+*.db-wal
+*.db-shm
+
+# Runtime files
+collector.log
+.collector.lock
+finviz_cache.json
+
+# Personal Claude Code settings (the shared agents in .claude/agents/ are tracked)
+.claude/settings.local.json
