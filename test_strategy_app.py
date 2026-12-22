@@ -94,20 +94,20 @@ try:
     with contextlib.redirect_stderr(io.StringIO()):
         sa._fetch = lambda b: calls.append(b) or Resp(200, PAGE)
         sa.refresh_finviz(nov2); sa.refresh_finviz(nov2)
-        assert calls == sa.BANKS and len(sleeps) == 3, (calls, sleeps)
-        assert all(json.load(open(sa.CACHE))[b]["fields"]["Price"] == "50.10" for b in sa.BANKS)
+        assert calls == sa.TICKERS and len(sleeps) == len(sa.TICKERS) - 1, (calls, sleeps)
+        assert all(json.load(open(sa.CACHE))[b]["fields"]["Price"] == "50.10" for b in sa.TICKERS)
 
         def boom(b):
             calls.append(b); raise OSError("down")
         sa._fetch = boom
         c = sa.refresh_finviz(nov2 + timedelta(1))  # must not raise; attempts recorded, old fields kept
-        assert len(calls) == 8 and all(c[b]["attempted"] == "2026-11-03" and c[b]["fields"]["Price"] == "50.10" for b in sa.BANKS)
+        assert len(calls) == 2 * len(sa.TICKERS) and all(c[b]["attempted"] == "2026-11-03" and c[b]["fields"]["Price"] == "50.10" for b in sa.TICKERS)
         sa.refresh_finviz(nov2 + timedelta(1))
-        assert len(calls) == 8
+        assert len(calls) == 2 * len(sa.TICKERS)
 
         sa._fetch = lambda b: calls.append(b) or Resp(503, "")
         c = sa.refresh_finviz(nov2 + timedelta(2))
-        assert len(calls) == 12 and all(c[b]["fields"]["Price"] == "50.10" for b in sa.BANKS)
+        assert len(calls) == 3 * len(sa.TICKERS) and all(c[b]["fields"]["Price"] == "50.10" for b in sa.TICKERS)
         assert json.load(open(sa.CACHE)) == c
 finally:
     sa.CACHE, sa._fetch, sa.time.sleep = saved

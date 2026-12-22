@@ -126,7 +126,7 @@ except ImportError:  # pragma: no cover
 # Configuration
 # --------------------------------------------------------------------------
 
-DEFAULT_TICKERS = ["BAC", "JPM", "C", "WFC"]
+DEFAULT_TICKERS = ["BAC", "JPM", "C", "WFC", "XOM", "OXY", "SLB", "FCX", "NEM", "TXN"]
 
 # Minimum time that must elapse between starting the fetch for one ticker
 # and starting the fetch for the next one (also enforced across the wrap

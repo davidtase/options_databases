@@ -4,8 +4,9 @@ strategy_app.py
 
 Local web page that prices every structure from Sinclair's "Positional Option
 Trading" (see sinclair-positional-option-trading-digest.md) on the option
-chains options_collector.py stores for BAC, JPM, C and WFC, and lists the
-ones with positive expected value after crossing the bid/ask spread.
+chains options_collector.py stores for the traded tickers, and lists the
+ones with positive expected value after crossing the bid/ask spread. It also
+shows the paper account of trading_system.py and the news assessment.
 
     cd /home/david/Documents/options_databases && .venv/bin/python strategy_app.py
     # then open http://127.0.0.1:8000/
@@ -31,21 +32,22 @@ from datetime import date, datetime, timedelta, timezone
 from datetime import time as dtime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
-from zoneinfo import ZoneInfo
 
 import pandas_market_calendars as mcal
 
-BANKS = ["BAC", "JPM", "C", "WFC"]
-DIR = os.path.dirname(os.path.abspath(__file__))
+import news
+import vol_forecast as vf
+from vol_forecast import TICKERS, DIR, NY
+
 CACHE = os.path.join(DIR, "finviz_cache.json")
-NY = ZoneInfo("America/New_York")
+ACCOUNT = os.path.join(DIR, "paper_account.json")  # written by trading_system.py
 DELAY = timedelta(minutes=15)  # Yahoo option quotes lag collected_at by ~15 min
 FV_NA = "Finviz data unavailable"
 
 
 def _sessions():
     today = datetime.now(NY).date()
-    s = mcal.get_calendar("NYSE").schedule(start_date=today - timedelta(days=60), end_date=today + timedelta(days=4 * 366))
+    s = mcal.get_calendar("NYSE").schedule(start_date=today - timedelta(days=800), end_date=today + timedelta(days=4 * 366))
     return [d.date() for d in s.index]
 
 
@@ -432,7 +434,7 @@ def _fetch(bank):
 def refresh_finviz(today):
     """At most one Finviz request per bank per New York day; failures keep the old fields."""
     cache, sent = _load_cache(), False
-    for bank in BANKS:
+    for bank in TICKERS:
         ent = cache.setdefault(bank, {})
         if ent.get("attempted") == str(today):
             continue
@@ -458,6 +460,7 @@ def refresh_finviz(today):
 # Page
 # --------------------------------------------------------------------------
 
+ALLOWED = {"Long call", "Long straddle", "Short put", "Covered call"}  # of these structures, what PPI Global lets David trade
 NOTES = {
     "Short straddle": "IV above your RV forecast. 57% win; smallest tails of the naked shorts. Adjust only when your forecast changes.",
     "Long straddle": "Long vol needs IV below your forecast; long-vol edges are rarer and weaker (Ch. 5).",
@@ -481,7 +484,7 @@ EDGES = [  # (edge, level, the digest's suggested trade, how this page evaluates
     ("Vol term structure", 3, "Contango: sell VIX futures or index options. Backwardation: buy them",
      "Not evaluable (the trade needs VIX/index data). Per-bank ATM IV ~42 vs ~21 sessions, info only: the book says it doesn't work across single stocks"),
     ("Fundamental factors", 3, "Long straddles on \"value\" stocks, short straddles on \"growth\" stocks, rebalanced weekly",
-     "Finviz rank of the 4 banks by P/E↓ P/FCF↓ Market Cap↑ ROE↑ ROA↑ Debt/Eq↑. Info only: 4 names, all financials, which the book's test excluded"),
+     "Finviz rank of the traded tickers by P/E↓ P/FCF↓ Market Cap↑ ROE↑ ROA↑ Debt/Eq↑. Info only: a few names from four industries, and the book's test excluded financials"),
     ("Post-earnings announcement drift (PEAD)", 3, "After a beat: short-dated 40Δ/10Δ call spread. After a miss: 50Δ/20Δ put spread",
      "Finviz last earnings date + EPS surprise sign; drift window ~6 months for large firms, a disproportionate share in the first 5 days"),
     ("Earnings IV run-up and crush", 2, "Long: buy the shortest straddle spanning earnings 3–10 days before, exit before the release. Short: sell it just before the release",
@@ -566,8 +569,9 @@ def _row(bank, e, label, name, legs, directional, sf, forecasts, flag):
             "thin": any(l[1] != "S" and (l[7] is None or l[7] < 10) for l in legs)}
 
 
-def _analyse(bank, today, fields, raw):
-    data, series, skipped = load_bank(bank, today)
+def _analyse(bank, today, fields, raw, loaded, model):
+    """model: vol_forecast's {horizon: vol} for the bank, or None (then the mean of the simple estimates is used)."""
+    data, series, skipped = loaded
     rv = realized_vol(series)
     f = fields or {}
     price, atr = fnum(f.get("Price")), fnum(f.get("ATR (14)"))
@@ -575,7 +579,7 @@ def _analyse(bank, today, fields, raw):
     atr_vol = range_vol(100 * atr / price) if atr and price else None
     volm = range_vol(fnum(vm[-1])) if vm else None
     forecasts = [v for v in (rv["rv"], atr_vol, volm) if v]
-    sf = sum(forecasts) / len(forecasts) if forecasts else None  # Ch. 3 ensemble: mean of the forecasts available
+    sf = model[10] if model else sum(forecasts) / len(forecasts) if forecasts else None  # Ch. 3: averages beat single models
     msg = None
     if raw:
         try:
@@ -583,9 +587,10 @@ def _analyse(bank, today, fields, raw):
         except ValueError:
             v = math.nan
         if 1 <= v <= 300:
-            sf = v / 100
+            sf, model = v / 100, None
         else:
             msg = f"vol_{bank}={raw!r} is not a number from 1 to 300; using the default forecast."
+    vol = lambda T: vf.vol_for(model, T * 252, today) if model else sf  # the model's forecast depends on the time to expiry
     E = earnings(fields, today)
     surfs = {}
     for e, snap in sorted(data.items()):
@@ -601,13 +606,13 @@ def _analyse(bank, today, fields, raw):
         for e, s in surfs.items():
             if (e - today).days <= 90:
                 for name, legs, d in structures(s, s["T"]):
-                    rows.append(_row(bank, e, f"{e} ({s['n']})", name, legs, d, sf, forecasts, _spans(E, e)))
+                    rows.append(_row(bank, e, f"{e} ({s['n']})", name, legs, d, vol(s["T"]), forecasts, _spans(E, e)))
         cal = calendar(surfs)
         if cal:
             (name, legs, d), fe, be = cal
-            rows.append(_row(bank, fe, f"{fe}→{be} ({surfs[fe]['n']}/{surfs[be]['n']})", name, legs, d, sf, forecasts,
-                             _spans(E, be)))
-    return {"rv": rv, "atr": atr_vol, "volm": volm, "forecasts": forecasts, "sf": sf, "raw": raw, "msg": msg,
+            rows.append(_row(bank, fe, f"{fe}→{be} ({surfs[fe]['n']}/{surfs[be]['n']})", name, legs, d,
+                             vol(surfs[fe]["T"]), forecasts, _spans(E, be)))
+    return {"rv": rv, "atr": atr_vol, "volm": volm, "forecasts": forecasts, "sf": sf, "vol": vol, "model": model, "raw": raw, "msg": msg,
             "E": E, "surfs": surfs, "rows": rows, "skipped": skipped, "fields": fields}
 
 
@@ -697,39 +702,76 @@ thead th{background:#eee}caption{text-align:left;font-weight:600;padding:4px 0}
 input[type=number]{width:5em}"""
 
 
+def _account_section():
+    try:
+        with open(ACCOUNT) as f:
+            a = json.load(f)
+    except (OSError, ValueError):
+        a = None
+    out = "<h2>Paper account</h2>"
+    if a:
+        legs = lambda p: Raw("<br>".join(html.escape(f"{q:+d} {k} {K:g} @{ask if q > 0 else bid:.2f}".replace("-", "−")) for q, k, K, bid, ask in p["legs"]))
+        out += (f"<p>Equity {a['equity']:,.0f} $ on {html.escape(a['updated'])} (New York), highest {a['peak']:,.0f} $.</p><ul>"
+                + "".join(f"<li>{html.escape(n)}</li>" for n in a["notes"]) + "</ul>")
+        if a["open"]:
+            out += _table("Open paper trades", ["Bank", "Strategy", "Expiry", "Lots", "Legs", "Opened", "IV", "Forecast", "EV $", "P/L now $"],
+                          [[p["bank"], p["name"], p["expiry"], p["lots"], legs(p), p["opened"], pct(p["iv"]), pct(p["vol"]),
+                            usd(p["lots"] * p["ev"]), usd(p["lots"] * (p["mark"] - p["cost"]))] for p in a["open"]])
+        if a["closed"]:
+            out += _table("Closed paper trades", ["Bank", "Strategy", "Expiry", "Lots", "Legs", "Opened", "Closed", "How", "EV $", "P/L $"],
+                          [[p["bank"], p["name"], p["expiry"], p["lots"], legs(p), p["opened"], p["closed"], p["how"].rstrip(":"),
+                            usd(p["lots"] * p["ev"]), usd(p["pnl"])] for p in reversed(a["closed"])])
+    else:
+        out += "<p>Empty. Run trading_system.py during market hours to start it.</p>"
+    n = news.load()
+    if n:
+        out += _table("News, judged by Claude Sonnet 5.5 (it can only block or shrink trades)", ["Bank", "Day", "Risk", "Catalyst", "Why"],
+                      [[b, x["day"], x["risk"], x["catalyst"], x["why"]] for b, x in n.items()])
+    return out
+
+
 def build_page(query):
     """Whole page as HTML; `query` is the raw query string (e.g. 'vol_BAC=24')."""
     t0 = time.time()
     today = datetime.now(NY).date()
     q = parse_qs(query or "")
     cache = _load_cache()
-    fv = {b: (cache.get(b) or {}).get("fields") for b in BANKS}
+    fv = {b: (cache.get(b) or {}).get("fields") for b in TICKERS}
     ranks = factor_rank(fv)
-    an = {b: _analyse(b, today, fv[b], q.get(f"vol_{b}", [""])[0].strip()) for b in BANKS}
-    rows = [r for b in BANKS for r in an[b]["rows"]]
+    loaded = {b: load_bank(b, today) for b in TICKERS}
+    model, _ = vf.current(prices={b: [(datetime.fromisoformat(ts).astimezone(NY), px) for ts, px in x[1]] for b, x in loaded.items()})["model"]
+    an = {b: _analyse(b, today, fv[b], q.get(f"vol_{b}", [""])[0].strip(), loaded[b], model.get(b)) for b in TICKERS}
+    rows = [r for b in TICKERS for r in an[b]["rows"]]
     out = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
            f"<title>Bank option strategies</title><style>{CSS}</style></head><body><h1>Bank option strategies</h1>"]
 
     # 1. Banner
     cov = "; ".join(f"{b} {an[b]['rv']['sessions']} sessions, {an[b]['rv']['n_intraday']} intraday returns, "
-                    f"{an[b]['rv']['n_nights']} nights" for b in BANKS)
-    empty, bad = (sum(an[b]["skipped"][k] for b in BANKS) for k in ("empty", "unreadable"))
+                    f"{an[b]['rv']['n_nights']} nights" for b in TICKERS)
+    empty, bad = (sum(an[b]["skipped"][k] for b in TICKERS) for k in ("empty", "unreadable"))
     out.append("<div class='banner'><p><strong>Data:</strong> " + html.escape(cov)
                + (f". Skipped {empty} empty database file(s)" if empty else "")
                + (f". Skipped {bad} unreadable database file(s)" if bad else "") + ".</p>"
-               "<p><strong>Noise:</strong> local RV comes from a few sessions of ~4-minute snapshots. The intraday part is "
-               "fair (relative s.e. ≈ 1/√(2n)), but the overnight part rests on a handful of gaps and is mostly noise. "
-               "Treat every EV here as a sketch until ≥20 sessions exist.</p>"
+               "<p><strong>Forecast:</strong> vol_forecast.py, from daily prices since 1995. Local RV and the Finviz "
+               "estimates are rougher; they only enter the robust EV, or replace the model if it has no recent prices.</p>"
                "<p><strong>Method:</strong> undiscounted Black-76 on the put-call-parity forward, T = NYSE sessions/252, "
                "IV recomputed from mids; EV = model value at your forecast σ<sub>f</sub> − ask (buys) / bid (sells), held to "
                "expiry, ×100 per lot; robust EV = worst EV over all forecasts.</p></div>")
-    for b in BANKS:
+    for b in TICKERS:
         if an[b]["msg"]:
             out.append(f"<p class='msg' role='alert'>{html.escape(an[b]['msg'])}</p>")
 
+    missing = [b for b in TICKERS if b not in model]
+    if missing:
+        out.append(f"<p class='msg' role='alert'>No model forecast for {', '.join(missing)}: too many recent sessions are missing "
+                   "from the price history (run update_history.py). The mean of the simple estimates is used.</p>")
+
+    # Paper account and news, written by trading_system.py and news.py
+    out.append(_account_section())
+
     # 2. Forecast table + override form
     frows = []
-    for b in BANKS:
+    for b in TICKERS:
         a, rv, E, f = an[b], an[b]["rv"], an[b]["E"], an[b]["fields"]
         last = max((s["quote"] for s in a["surfs"].values()), default=None)
         thin_on = rv["n_nights"] <= 2
@@ -747,14 +789,15 @@ def build_page(query):
                                      f"last {E['last']} {E['timing']}; next ~{E['next']} (est.)"))
         frows.append([b, last.strftime("%Y-%m-%d %H:%M NY (quote time)") if last else "no data", rv_s,
                       pct(a["atr"]) if f else FV_NA, pct(a["volm"]) if f else FV_NA,
+                      " / ".join(pct(a["vol"](h / 252)) for h in vf.H) + " (5 / 10 / 21 sessions)" if a["model"] else
                       pct(a["sf"]) + (" (override)" if a["raw"] and not a["msg"] else ""), inp, earn,
                       (f.get("Dividend Ex-Date") or "—") if f else FV_NA])
     out.append("<h2>Forecast</h2><form method='get' action='/'>"
-               + _table("Vol forecasts per bank (σf default = mean of the available forecasts, Ch. 3 ensemble)",
+               + _table("Vol forecasts per bank (σf = the model's forecast for each time to expiry, unless overridden)",
                         ["Bank", "Snapshot", "Local RV", "ATR(14) vol", "Vol(M) vol", "σf used", "Override (1–300%)",
                          "Earnings", "Ex-div"], frows)
                + "<button type='submit'>Recompute with overrides</button></form>")
-    att = ", ".join(f"{b} {(cache.get(b) or {}).get('attempted', 'never')}" for b in BANKS)
+    att = ", ".join(f"{b} {(cache.get(b) or {}).get('attempted', 'never')}" for b in TICKERS)
     out.append("<form method='post' action='/finviz'><button type='submit'>Fetch Finviz</button> "
                f"<small>One request per bank per New York day. Last attempts: {html.escape(att)}.</small></form>")
 
@@ -769,26 +812,27 @@ def build_page(query):
                 "—" if r["ratio"] is None else f"{r['ratio']:.2f}".replace("-", "−"),
                 ("—" if not r["directional"] else "outside ±200%" if r["be"] is None else pct(r["be"], 0).replace("-", "−")),
                 "THIN" if r["thin"] else "", NOTES[r["name"]]]
-    cands = sorted((r for r in rows if r["ev"] > 0 and not r["flag"]), key=lambda r: -r["ev"])
+    cands = sorted((r for r in rows if r["ev"] > 0 and not r["flag"] and r["name"] in ALLOWED), key=lambda r: -r["ev"])
     out.append("<h2>Candidates</h2>")
-    unknown = [b for b in BANKS if an[b]["sf"] and not an[b]["E"]]
+    unknown = [b for b in TICKERS if an[b]["sf"] and not an[b]["E"]]
     if unknown:
         out.append(f"<p>Earnings dates unknown for {html.escape(', '.join(unknown))} ({FV_NA}): their rows are not "
                    "earnings-filtered.</p>")
-    out.append(_table("Positive EV after crossing the spread, not spanning earnings, by EV", head, map(cells, cands))
-               if cands else "<p>No structure has positive EV after crossing the spread.</p>")
+    out.append(_table("Allowed at PPI Global, positive EV after crossing the spread, not spanning earnings, by EV. A short put "
+                      "needs 100 × strike in cash, a covered call 100 shares", head, map(cells, cands))
+               if cands else "<p>No structure allowed at PPI Global has positive EV after crossing the spread.</p>")
 
     # 4. Variance premium
     vrows = []
-    for b in BANKS:
+    for b in TICKERS:
         a = an[b]
         for e, s in a["surfs"].items():
             iv = s["atm"]
             p20, c20 = pick(s["opts"], "P", 0.20), pick(s["opts"], "C", 0.20)
             ratio = lambda o: f"{o['iv'] / iv['mid']:.2f}" if o and iv["mid"] else "—"
             vrows.append([b, f"{e} ({s['n']})", f"{s['F']:.2f}", f"{s['K0']:g}", f"{s['straddle'][0]:.2f}/{s['straddle'][1]:.2f}",
-                          f"{pct(iv['bid'])} / {pct(iv['mid'])} / {pct(iv['ask'])}", pct(a["sf"]),
-                          "—" if not (iv["mid"] and a["sf"]) else f"{(iv['mid'] - a['sf']) * 100:+.1f}".replace("-", "−"),
+                          f"{pct(iv['bid'])} / {pct(iv['mid'])} / {pct(iv['ask'])}", pct(a["vol"](s["T"])),
+                          "—" if not (iv["mid"] and a["sf"]) else f"{(iv['mid'] - a['vol'](s['T'])) * 100:+.1f}".replace("-", "−"),
                           ratio(p20), ratio(c20),
                           "?" if not a["E"] else ("spans earnings" if _spans(a["E"], e) else "")])
     out.append("<h2>Variance premium</h2>" + _table(
@@ -802,25 +846,25 @@ def build_page(query):
         per = {"Vol term structure": _term_cell, "Overnight effect": _overnight_cell,
                "Post-earnings announcement drift (PEAD)": _pead_cell,
                "Earnings IV run-up and crush": lambda a: f"long: {_earn_cell(a, 'long')}; short: {_earn_cell(a, 'short')}"}.get(name)
-        cells_b = ([_factor_cell(b, ranks) for b in BANKS] if name == "Fundamental factors"
-                   else [per(an[b]) for b in BANKS] if per else ["not evaluable"] * len(BANKS))
+        cells_b = ([_factor_cell(b, ranks) for b in TICKERS] if name == "Fundamental factors"
+                   else [per(an[b]) for b in TICKERS] if per else ["not evaluable"] * len(TICKERS))
         erows.append([name, lvl, trade, how, *cells_b])
     srows = []
     for name, when, m in STRATS:
         if isinstance(m, list):
-            how, cb = "EV rows: " + ", ".join(m), [_best(an[b], m) for b in BANKS]
+            how, cb = "EV rows: " + ", ".join(m), [_best(an[b], m) for b in TICKERS]
         elif m in ("earn_long", "earn_short"):
-            how, cb = "Finviz earnings status", [_earn_cell(an[b], m[5:]) for b in BANKS]
+            how, cb = "Finviz earnings status", [_earn_cell(an[b], m[5:]) for b in TICKERS]
         elif m == "overnight":
-            how, cb = "Weekend: not evaluable (no Monday expiries). Overnight: partial", [_overnight_cell(an[b]) for b in BANKS]
+            how, cb = "Weekend: not evaluable (no Monday expiries). Overnight: partial", [_overnight_cell(an[b]) for b in TICKERS]
         elif m == "factor":
-            how, cb = "Finviz factor rank", [_factor_cell(b, ranks) for b in BANKS]
+            how, cb = "Finviz factor rank", [_factor_cell(b, ranks) for b in TICKERS]
         else:
-            how, cb = "Not evaluable (needs VIX futures and VVIX)", ["not evaluable"] * len(BANKS)
+            how, cb = "Not evaluable (needs VIX futures and VVIX)", ["not evaluable"] * len(TICKERS)
         srows.append([name, when, how, *cb])
     out.append("<h2>Coverage of the digest</h2>"
-               + _table("Chapter 5 edges", ["Edge", "Level", "Book's trade", "Evaluated here", *BANKS], erows)
-               + _table("Strategy comparison", ["Strategy", "Use when", "Evaluated here", *BANKS], srows))
+               + _table("Chapter 5 edges", ["Edge", "Level", "Book's trade", "Evaluated here", *TICKERS], erows)
+               + _table("Strategy comparison", ["Strategy", "Use when", "Evaluated here", *TICKERS], srows))
 
     # 6. All rows
     out.append(f"<details><summary>All {len(rows)} evaluated rows</summary>"

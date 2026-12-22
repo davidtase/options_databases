@@ -9,6 +9,12 @@ __pycache__/
 /JPM/
 /C/
 /WFC/
+/XOM/
+/OXY/
+/SLB/
+/FCX/
+/NEM/
+/TXN/
 *.db
 *.db-wal
 *.db-shm
@@ -17,6 +23,8 @@ __pycache__/
 collector.log
 .collector.lock
 finviz_cache.json
+news_cache.json
+paper_account.json
 
 # Personal Claude Code settings (the shared agents in .claude/agents/ are tracked)
 .claude/settings.local.json
