@@ -43,7 +43,7 @@ FEE = 2.625 * 1.21        # per contract and side: PPI Global's fee for foreign 
 PER_WEEK = lambda equity: 2 if equity >= 2_000 else 1  # new trades per calendar week
 KELLY = 0.10              # the book's range is 1/20 to 1/3 (Tables 9.2-9.3)
 STRESS = 0.30             # the worst case is at least this move either way: past moves alone show no risk in far strikes
-MAX_LOSS = 0.10           # of equity, per trade, in the worst case: less than $100 buys nothing in these stocks
+MAX_LOSS = 0.20           # of equity, per trade, in the worst case: $200 of $1,000, chosen by David on 2026-12-23
 MAX_TOTAL = 0.30          # of equity, all open trades together: these stocks fall together
 MAX_DRAWDOWN = 0.30       # below the account's peak: no new trades
 ERROR = 0.10              # forecast error the edge must survive

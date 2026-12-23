@@ -173,7 +173,7 @@ It trades **on paper only**, with 1,000 imaginary dollars and PPI Global's fee f
 
 It only opens what PPI Global allows: bought calls, puts, straddles and strangles, and puts sold with the cash to buy the stock. A covered call is allowed too, but it pays the same as the put sold at its strike and costs more, so it is not tried.
 
-**With $1,000 it will almost never trade.** That is the result of the tests, not a fault: options are rarely cheap enough to buy, and a sold put on these stocks needs $4,700 or more in cash (`docs/EXPERIMENTS.md`, section 9).
+**With $1,000 it can only buy options, and nothing shows yet that this pays.** A sold put on these stocks needs $4,700 or more in cash. On the 36 collected sessions, without news, it bought four times and lost all four, ending at $867 (`docs/EXPERIMENTS.md`, sections 5 and 9).
 
 | Step | What it does |
 |---|---|
@@ -181,7 +181,7 @@ It only opens what PPI Global allows: bought calls, puts, straddles and strangle
 | 2. Manage | Closes a trade when closing now is worth more than holding it at today's forecast, or when it has come to span an earnings report. There are no price stops and no "repairs". |
 | 3. Edge | Prices every allowed trade that expires in 5–45 sessions, before the next earnings report. It uses the volatility forecast and the real distribution of past moves, sells at the bid, buys at the ask and pays commission. The edge must survive a forecast that is 10% wrong. |
 | 4. News | High risk blocks new short-volatility trades and medium risk halves them. Buying volatility needs a catalyst in the news. If the news can't be read, there is no new trade. |
-| 5. Size | A tenth of the Kelly size but at least one contract, at most 10% of the account at risk per trade and 30% in all, one trade per company, and never more cash than the account has. One new trade per week, two from $2,000. The risk is the worst past move or a 30% move, whichever loses more. No new trades when the account is 30% below its highest value. |
+| 5. Size | A tenth of the Kelly size but at least one contract, at most 20% of the account at risk per trade ($200 of $1,000) and 30% in all, one trade per company, and never more cash than the account has. One new trade per week, two from $2,000. The risk is the worst past move or a 30% move, whichever loses more. No new trades when the account is 30% below its highest value. |
 
 ### The volatility forecast
 

@@ -58,14 +58,23 @@ Found when the system wanted to buy a straddle for Christmas week. In the four b
 
 ## 5. Replay on the collected option chains
 
-`trading_system.py replay`, without news. **Provisional:** until the missing prices (April 3 to October 27, 2026) are added, only 12 of the 36 sessions have a forecast.
+`trading_system.py replay`, without news. Since the missing prices were added (2026-12-22, `update_history.py`: 181 days and 1,263 hours for each of the ten tickers), all 36 sessions have a forecast. The results are in section 9. Before that only 12 had one, and those results are replaced by these. Checks on the new prices: no session missing, old rows unchanged, and on 35 shared days the banks' closes are within 1.6% of the last price the collector recorded (median about 0.1%).
 
-- First version (100,000 $, 0.65 $ per contract): 4 trades opened, 1 closed (+243 $), equity 99,609 $.
-- With 1,000 $ and PPI's fee: no trade with any of the four forecasters (section 7).
-- Next 5 sessions, 24 overlapping bank-days: realized volatility 24.9 on average, implied 31.2. Error: implied 7.1, average forecast 7.0, HAR 6.3, GARCH 7.0, Kalman 7.9.
-- Over about 10 sessions, on all days with enough later data (110 bank-days), implied volatility was 1.03 times what followed. So there was no visible premium for selling options in these weeks.
+**Were the options or the models closer to what the four banks then did?** (October 28 to December 21, overlapping days, volatility points)
 
-This says nothing about profit yet: four related banks and a few weeks are close to a single observation.
+| | Next 5 sessions (124 bank-days): error, correlation | Next 10 sessions (108): error, correlation |
+|---|---|---|
+| Options (at-the-money implied) | 7.2, +0.44 | 5.4, +0.38 |
+| Average | 8.8, −0.10 | 5.1, +0.19 |
+| GARCH | 8.6, −0.08 | 5.0, +0.23 |
+| HAR | 9.2, −0.17 | 5.8, +0.09 |
+| Kalman | 8.8, −0.05 | 5.2, +0.22 |
+
+- So there is no sign that the models know more than the option prices: they are worse over 5 sessions and equal over 10.
+- Were options dear or cheap? It depends on the measure. Implied was 0.91 (5 sessions) and 0.89 (10) times realized volatility from the daily range, the measure the models use, but 1.10 and 1.08 times volatility from closes.
+- **Is the range measure biased?** Not in the long run: it is 0.99 (2003–2012) and 1.03 (2013–2019) times the close-to-close figure, on average over the ten tickers, and past moves divided by the forecast, which price the trades, have a standard deviation of 0.99–1.02. But for the four banks it has been 1.11 (April 3 to October 27) and 1.14 (since) times. If that lasts, the forecasts for banks are too high and options look cheaper than they are. Not corrected: it is seen only in the test period.
+
+Four related banks and a few weeks are close to a single observation.
 
 ## 6. A sizing bug worth remembering
 
@@ -103,7 +112,7 @@ With 0.65 $ per contract, BAC at 100 $ would need 0.90 instead of 0.69. The fee 
 
 No positive result is statistically reliable (the highest t is 1.8, among dozens of combinations).
 
-**Decision:** the average stays as the trading forecast: it is close to the most accurate one and lost the least among those that trade. The limit stays at 10% of the account per trade, so with 1,000 $ the system will sit out almost always.
+**Decision:** the average stays as the trading forecast: it is close to the most accurate one and lost the least among those that trade. The limit stays at 10% of the account per trade (raised to 20% on 2026-12-23, section 10), so with 1,000 $ the system will sit out almost always.
 
 ## 8. Which companies to add to the four banks
 
@@ -125,7 +134,7 @@ Question (2026-12-22): which six profitable companies, from the pasted price fil
 
 Question (2026-12-22): PPI allows calls, puts, long straddles, long strangles, puts sold against cash and covered calls, and David can use at most 1,000 $. Can any of these pay? This replaces the spreads of section 7, which can't be traded there.
 
-**Bought options, real chains, 36 sessions.** How far realized volatility must end above implied for the best purchase of up to 100 $ to pay its costs (median day): JPM 1.04, C 1.06, WFC 1.10, BAC 1.12, nearly always with an out-of-the-money call of 27–52 $. Puts need 1.16–1.20. Straddles don't fit in 100 $. A larger budget barely lowers these figures. In these weeks implied volatility was about right (section 5), so there was nothing to buy.
+**Bought options, real chains, 36 sessions.** How far realized volatility must end above implied for the best purchase of up to 100 $ to pay its costs (median day): JPM 1.04, C 1.06, WFC 1.10, BAC 1.12, nearly always with an out-of-the-money call of 27–52 $. Puts need 1.16–1.20. Straddles don't fit in 100 $. A larger budget barely lowers these figures. In these weeks implied volatility was 0.89 to 1.10 times what followed, depending on the measure (section 5), so options were not clearly cheap.
 
 **Puts sold against cash.** The costs are bearable, but the size isn't: BAC needs about 4,750 $ in cash and loses about 1,160 $ if the stock falls 30%; WFC 7,625 $, C 11,000 $, JPM 29,500 $. With 1,000 $ the strike can't be above 10 $, and none of the ten stocks is near that.
 
@@ -141,6 +150,41 @@ Question (2026-12-22): PPI allows calls, puts, long straddles, long strangles, p
 
 - **Only with an edge:** the average forecast traded on fewer than 0.5% of days in every setting. Kalman traded most (9% of days when options were 10% too cheap): +7 $ per trade, 12% of trades won, t = 1.0. None of it is reliable.
 
-**Replay on the real chains** (12 sessions with a forecast, no news): the average, GARCH and HAR opened nothing. Kalman bought two calls: one lost 58 $, the other is still open, and the account stands at 924 $.
+**Replay on the real chains** (36 sessions, October 28 to December 22, 2026, all with a forecast, no news, four banks):
 
-**Decision:** the average forecast stays: it is the one that stays out when there is no clear edge.
+| Forecaster | Trades closed | Won | Equity from 1,000 $ | Lowest |
+|---|---|---|---|---|
+| Average | 4 | 0 | 867 $ | 867 $ |
+| GARCH | 4 | 1 (+111 $) | 1,000 $ | 946 $ |
+| HAR | 4 | 0 | 855 $ | 855 $ |
+| Kalman | 4 (+1 open) | 0 | 853 $ | 853 $ |
+
+Every trade was a bought call or strangle, taken because the forecast was 5 to 11 points above implied volatility. Their expected value was positive each time, and 15 of the 16 lost. Trades of this kind win about 1 time in 10, so four losses in a row are normal and don't prove the forecast wrong; they give no support for it either. The first replay, with 12 sessions, had suggested that the average stays out of the market. With all the sessions it doesn't.
+
+**Decision:** the average stays for the paper account, because it was chosen on 2013–2019. GARCH isn't better for having had the one winner. Nothing here supports trading real money.
+
+## 10. A limit of 200 dollars per trade
+
+Question (2026-12-23): David raised the limit per trade from 10% to 20% of the account, 200 $ of 1,000 $. What changes? The limits of 30% for all open trades and of 30% below the peak stay.
+
+**Replay on the real chains** (October 28 to December 23, no news, four banks until December 22), equity from 1,000 $:
+
+| Forecaster | Limit 100 $ | Limit 200 $ |
+|---|---|---|
+| Average | 867 $ | 867 $ (the same four trades) |
+| GARCH | 1,000 $ | 1,058 $ |
+| HAR | 855 $ | 845 $ |
+| Kalman | 853 $ | 882 $ |
+
+**Simulated market, 2013 to April 2026**, as in section 9, the average forecast:
+
+- **Only with an edge:** it almost never trades, with either limit.
+- **A purchase every week, edge or not.** Each range covers 10 and 21 sessions:
+
+| Options priced at | P/L per trade: 100 $, 200 $ | Accounts that lost 30%: 100 $, 200 $ | Accounts that reached 2,000 $ (both limits) |
+|---|---|---|---|
+| 10% below the average forecast | +2 to +5 $, +1 to +4 $ | 27–28%, 38–39% | 3–13% |
+| the average forecast | −3 to −2 $, −5 to −4 $ | 46–59%, 50–64% | 0–1% |
+| 10% above it | −15 to −6 $, −19 to −6 $ | 64–86%, 66–86% | 0% |
+
+The larger limit adds risk and no visible gain: more accounts lose 30%, and no more of them double. It does let JPM, XOM and NEM be priced, where one contract used to be over the limit or too thinly traded. On its first day the live step opened nothing with either limit.

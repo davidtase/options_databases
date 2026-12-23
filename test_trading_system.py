@@ -134,7 +134,7 @@ a, ts.START, ts.PER_WEEK = None, start, per_week
 c = ts.new_account()
 ts.step(c, now, {"BAC": {exp: surface(.2)}}, fc, E, {"BAC": "medium"}, no_price)
 p = c["open"][0]
-assert p["lots"] * p["worst"] <= 100 and all(l[0] > 0 for l in p["legs"])
+assert p["lots"] * p["worst"] <= ts.MAX_LOSS * ts.START and all(l[0] > 0 for l in p["legs"])
 c = ts.new_account()
 said = " ".join(ts.step(c, now, {"BAC": {exp: surface(.6)}}, fc, E, {"BAC": "medium"}, no_price))
 assert not c["open"], "options are dear, but $1,000 can't cover a put on a $100 stock"
