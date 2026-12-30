@@ -188,3 +188,26 @@ Question (2026-12-23): David raised the limit per trade from 10% to 20% of the a
 | 10% above it | −15 to −6 $, −19 to −6 $ | 64–86%, 66–86% | 0% |
 
 The larger limit adds risk and no visible gain: more accounts lose 30%, and no more of them double. It does let JPM, XOM and NEM be priced, where one contract used to be over the limit or too thinly traded. On its first day the live step opened nothing with either limit.
+
+## 11. One more week, and every trade instead of the best one
+
+Question (2026-12-30): with the data up to today, is any option worth buying or selling?
+
+**Today's chains** (12:33 New York, ten tickers, 5–45 sessions, before earnings): 680 trades priced, 576 liquid. 27 keep a positive EV when the forecast is 10% wrong, all of them bought TXN options (implied 38–39%, forecast 48–49%). The live step opened nothing: TXN has no catalyst in the news, and on a 1,000 $ account one lot of each TXN trade under 200 $ is already more than full Kelly.
+
+**Replay**, 41 sessions: average 867 $ (the same four losing trades), GARCH 1,050 $, HAR 845 $, Kalman 875 $. Over the next 5 sessions (140 bank-days) the options were still closer than the average forecast: error 7.8 against 9.7 points, correlation +0.54 against +0.10.
+
+**Every liquid trade of every session, held to expiry** (four banks, eight expiries, November 6 to December 24, after costs; one-off script). Only those with an EV that survives the 10% error:
+
+| | Trades | Mean EV | Mean P/L | Won |
+|---|---|---|---|---|
+| Bought calls | 607 | +43 $ | −124 $ | 0% |
+| Bought puts | 323 | +37 $ | +357 $ | 74% |
+| Bought straddles | 41 | +86 $ | +315 $ | 78% |
+| Bought strangles | 342 | +80 $ | +199 $ | 60% |
+| Sold puts | 411 | +62 $ | −124 $ | 71% |
+
+- Puts won and calls lost because the four banks fell 5–10% in the period. The model has no view on direction, so this is not skill.
+- Straddles don't depend on direction. The ones with an edge did better than the others in each of their six expiries, but that is 41 overlapping entries in four related banks, and only 2 of the 41 cost under 200 $.
+
+**Decision:** nothing changes. The straddles are worth checking again when there are more expiries.
